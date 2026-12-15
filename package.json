@@ -1,0 +1,18 @@
+{
+  "name": "statuspulse",
+  "version": "1.0.0",
+  "description": "StatusPulse — uptime and API health monitoring built with the MERN stack",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n server,client -c cyan,magenta \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "test": "npm test --prefix server && npm test --prefix client",
+    "lint": "npm run lint --prefix server && npm run lint --prefix client",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "prettier": "^3.10.3"
+  }
+}
