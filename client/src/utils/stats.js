@@ -31,3 +31,26 @@ export function buildTimeline(series, { range, bucketMinutes }, now = Date.now()
 
   return { windowStart, windowEnd: now, slots };
 }
+
+/**
+ * Axis labels on "round" local times, so the labels are evenly spaced and read
+ * naturally: every 4 hours (24h), every midnight (7d) or every 5th midnight (30d).
+ */
+export function buildTimeTicks(range, [start, end]) {
+  const tick = new Date(start);
+  tick.setMinutes(0, 0, 0);
+  if (range === '24h') {
+    while (tick.getTime() < start || tick.getHours() % 4 !== 0) tick.setHours(tick.getHours() + 1);
+  } else {
+    tick.setHours(0);
+    if (tick.getTime() < start) tick.setDate(tick.getDate() + 1);
+  }
+
+  const ticks = [];
+  while (tick.getTime() <= end) {
+    ticks.push(tick.getTime());
+    if (range === '24h') tick.setHours(tick.getHours() + 4);
+    else tick.setDate(tick.getDate() + (range === '7d' ? 1 : 5));
+  }
+  return ticks;
+}

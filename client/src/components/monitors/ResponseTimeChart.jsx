@@ -8,6 +8,7 @@ import {
   YAxis,
 } from 'recharts';
 import { formatDateTime, formatPercent, formatResponseTime } from '../../utils/format.js';
+import { buildTimeTicks } from '../../utils/stats.js';
 
 const TEAL = '#0f766e';
 const AXIS = { fontSize: 12, fill: '#64748b' };
@@ -37,9 +38,7 @@ export default function ResponseTimeChart({ series, range, domain }) {
     range === '24h' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' },
   );
 
-  // Five evenly spaced labels across the whole window (start → now).
-  const [start, end] = domain;
-  const ticks = Array.from({ length: 5 }, (_, i) => start + ((end - start) * i) / 4);
+  const ticks = buildTimeTicks(range, domain);
 
   return (
     <div className="h-64 w-full" role="img" aria-label="Response time chart">
