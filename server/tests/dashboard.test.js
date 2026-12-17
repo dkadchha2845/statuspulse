@@ -26,7 +26,8 @@ describe('GET /api/dashboard/summary', () => {
     // Create four monitors via the API, then adjust status/isActive directly.
     const mk = (name) =>
       agent.post('/api/monitors').send({ name, url: 'https://example.com' }).expect(201);
-    const [r1, r2, r3, r4] = await Promise.all([
+    // The third monitor is not needed by name: it keeps the default 'pending' status.
+    const [r1, r2, , r4] = await Promise.all([
       mk('up-monitor'),
       mk('down-monitor'),
       mk('pending-monitor'),
@@ -50,10 +51,34 @@ describe('GET /api/dashboard/summary', () => {
     // 4 checks in the last 24 h: 3 ok (100 ms, 200 ms, 300 ms), 1 failed (50 ms ignored)
     const now = Date.now();
     await Check.insertMany([
-      { monitor: r1.body.data.id, ok: true,  statusCode: 200, responseTimeMs: 100, checkedAt: new Date(now - 60_000) },
-      { monitor: r1.body.data.id, ok: true,  statusCode: 200, responseTimeMs: 200, checkedAt: new Date(now - 120_000) },
-      { monitor: r2.body.data.id, ok: false, statusCode: 500, responseTimeMs: 50,  checkedAt: new Date(now - 180_000) },
-      { monitor: r2.body.data.id, ok: true,  statusCode: 200, responseTimeMs: 300, checkedAt: new Date(now - 240_000) },
+      {
+        monitor: r1.body.data.id,
+        ok: true,
+        statusCode: 200,
+        responseTimeMs: 100,
+        checkedAt: new Date(now - 60_000),
+      },
+      {
+        monitor: r1.body.data.id,
+        ok: true,
+        statusCode: 200,
+        responseTimeMs: 200,
+        checkedAt: new Date(now - 120_000),
+      },
+      {
+        monitor: r2.body.data.id,
+        ok: false,
+        statusCode: 500,
+        responseTimeMs: 50,
+        checkedAt: new Date(now - 180_000),
+      },
+      {
+        monitor: r2.body.data.id,
+        ok: true,
+        statusCode: 200,
+        responseTimeMs: 300,
+        checkedAt: new Date(now - 240_000),
+      },
     ]);
 
     const res = await agent.get('/api/dashboard/summary');
@@ -62,7 +87,7 @@ describe('GET /api/dashboard/summary', () => {
     expect(res.body.data).toMatchObject({
       monitors: { total: 4, up: 1, down: 1, pending: 1, paused: 1 },
       openIncidents: 1,
-      uptime24h: 75,       // toPercent(3, 4)
+      uptime24h: 75, // toPercent(3, 4)
       avgResponseMs24h: 200, // mean of ok response times: (100+200+300)/3
     });
   });
