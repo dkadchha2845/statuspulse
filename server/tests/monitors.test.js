@@ -200,7 +200,12 @@ describe('pause / resume', () => {
     const { agent, user } = await loginAsNewUser();
     const monitor = await createMonitor(agent);
     await Monitor.updateOne({ _id: monitor.id }, { status: 'down', consecutiveFailures: 2 });
-    await Incident.create({ monitor: monitor.id, owner: user.id, startedAt: new Date(), cause: 'x' });
+    await Incident.create({
+      monitor: monitor.id,
+      owner: user.id,
+      startedAt: new Date(),
+      cause: 'x',
+    });
 
     const paused = await agent.post(`/api/monitors/${monitor.id}/pause`);
     expect(paused.status).toBe(200);

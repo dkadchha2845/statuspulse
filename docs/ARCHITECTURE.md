@@ -147,10 +147,14 @@ in the database. A single loop ("tick") runs every 15 seconds:
    checked twice for the same slot.
 3. Run claimed checks with a **concurrency limit** (5 at a time) so a user with many
    slow URLs cannot overload the server.
-4. For each result: save a `Check`, then update the monitor's status
-   (state machine below). The update is conditional on the monitor still existing and
-   being active, so a check that finishes after the monitor was paused or deleted is
-   thrown away.
+4. For each result: update the monitor's status (state machine below), then save a
+   `Check`. The update is conditional on the monitor still existing, being active and
+   having the same URL, so a check that finishes after the monitor was paused, deleted
+   or edited is thrown away.
+5. Status changes are **compare-and-set** updates: the expected current status is part
+   of the query (e.g. "set status to down where status is not down"). MongoDB updates a
+   single document atomically, so if two checks of the same monitor finish together
+   (scheduler + "Check now"), only one can win — an incident is never opened twice.
 
 Because the schedule lives in MongoDB, a server restart loses nothing: overdue monitors
 are simply picked up on the first tick.
@@ -171,14 +175,20 @@ stateDiagram-v2
 ```
 
 Pausing a monitor stops checks and closes any open incident. Resuming sets it back to
-`pending` and schedules a check on the next tick.
+`pending` and schedules a check on the next tick. An incident's `startedAt` is the time
+the outage was **confirmed** (the 2nd failed check), the same convention most uptime
+tools use.
 
 ### The HTTP check
 
 - Node's built-in `fetch` with `AbortSignal.timeout(timeoutMs)`.
-- Time measured with `performance.now()` around the request.
+- Time measured with `performance.now()` until the response headers arrive.
 - For `GET`, the response body is cancelled after the headers arrive — we only need the
   status code, not a possibly large page.
+- **Redirects are not followed**: a `3xx` counts as up. This also means a redirect cannot
+  send the checker to a private address.
+- The SSRF guard runs again before every check (a domain's DNS can change after the
+  monitor was created).
 - Errors are turned into short readable messages
   (`Timeout after 10000 ms`, `DNS lookup failed`, `Connection refused`, …).
 
@@ -217,6 +227,7 @@ Every error response has the same shape:
 | monitor limit reached         | 403    | `MONITOR_LIMIT_REACHED`                         |
 | resource missing or not yours | 404    | `NOT_FOUND`                                     |
 | duplicate email               | 409    | `EMAIL_TAKEN`                                   |
+| "Check now" on paused monitor | 409    | `MONITOR_PAUSED`                                |
 | too many requests             | 429    | `RATE_LIMITED`                                  |
 | anything unexpected           | 500    | `INTERNAL_ERROR` (details hidden in production) |
 
@@ -225,7 +236,9 @@ Successful responses are wrapped as `{ "data": ... }` (plus `meta` when useful).
 ## 7. Security measures
 
 - `helmet` security headers, JSON body limit 10 kb.
-- Rate limits: auth routes 10 requests / 15 min per IP; whole API 300 / 15 min.
+- Rate limits: login/register 20 requests / 15 min per IP; whole API 300 / 15 min.
+- Request bodies are validated with zod and unknown fields are stripped, so a client
+  cannot set server-owned fields such as `owner` or `status` (mass assignment).
 - Only `http`/`https` URLs accepted. In production, URLs that resolve to private,
   loopback or link-local addresses are rejected (prevents using the checker to probe
   the server's internal network — SSRF).
@@ -243,3 +256,23 @@ Browser ──► Vercel (static React build)
               ▼
            MongoDB Atlas (M0 free cluster)
 ```
+
+## 9. Known limitations
+
+- **Free hosting sleeps.** Render's free tier stops the server after ~15 minutes without
+  requests, which also pauses the scheduler. Checks resume (overdue ones first) when the
+  next request wakes it up. A paid instance or an external keep-alive ping avoids this.
+- **Uptime is check-based**: uptime % = successful checks ÷ all checks, not exact
+  seconds of downtime. Short outages between two checks can be missed.
+- **Single location**: all checks come from one server, so a network problem on our
+  side looks like an outage of the monitored site.
+- **DNS rebinding**: the SSRF guard resolves the host just before `fetch` does; a
+  malicious DNS server could answer differently the second time. Fully closing this
+  needs a custom HTTP agent that connects to the already-checked IP.
+- **Blocked ports**: `fetch` refuses ports on the WHATWG "bad ports" list (e.g. 25,
+  6000); such monitors fail with "This port is blocked for HTTP checks".
+- **No transactions on delete**: deleting a monitor removes its checks and incidents in
+  separate queries. If the server crashed in between, orphaned history would remain
+  (hidden from users, and checks still expire through the TTL index).
+- **Polling, not push**: the dashboard refreshes on a timer instead of WebSockets.
+- **No alert notifications** (email/Slack) yet — planned stretch goal.

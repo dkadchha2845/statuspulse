@@ -95,6 +95,7 @@ Deletes the monitor and all its checks and incidents. `204`
 
 Runs a check immediately (same logic as the scheduler).
 `200` → `{ "data": { "check": { "ok", "statusCode", "responseTimeMs", "error", "checkedAt" }, "monitor" } }`
+Errors: `409 MONITOR_PAUSED` (resume it first)
 
 ### `GET /api/monitors/:id/checks?limit=20&before=<ISO date>`
 
@@ -109,6 +110,7 @@ Newest first, cursor pagination (`limit` 1–100, default 20).
 {
   "data": {
     "range": "24h",
+    "bucketMinutes": 15,
     "uptime": 99.31,
     "avgResponseMs": 190,
     "totalChecks": 288,

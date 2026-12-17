@@ -21,7 +21,8 @@ const FRESH_STATE = {
 
 async function assertUrlAllowed(url) {
   const reason = await getBlockedReason(url);
-  if (reason) throw ApiError.badRequest('This URL cannot be monitored', [{ field: 'url', message: reason }]);
+  if (reason)
+    throw ApiError.badRequest('This URL cannot be monitored', [{ field: 'url', message: reason }]);
 }
 
 /**
