@@ -15,7 +15,7 @@ const envSchema = z
       .min(16, 'JWT_SECRET must be at least 16 characters'),
     JWT_EXPIRES_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
-    // Number of reverse proxies in front of the app (Render/Vercel = 1). Needed so
+    // Number of reverse proxies in front of the app (Render = 1). Needed so
     // rate limiting sees the real client IP instead of the proxy's.
     TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 
@@ -27,6 +27,9 @@ const envSchema = z
     // Allow monitoring localhost / private-network URLs. Keep false in production
     // so the checker cannot be used to probe the server's internal network (SSRF).
     ALLOW_PRIVATE_TARGETS: z.stringbool().default(false),
+    // Serve the built React app (client/dist) from this server, so the whole product
+    // runs as one web service. Off in development, where Vite serves the client.
+    SERVE_CLIENT: z.stringbool().default(false),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'test' && !env.MONGODB_URI) {
