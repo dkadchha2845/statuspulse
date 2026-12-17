@@ -102,6 +102,7 @@ erDiagram
         number timeoutMs
         number expectedStatus "nullable"
         boolean isActive "false = paused"
+        number slot "place in the owner's limit, never returned"
         string status "pending | up | down"
         number consecutiveFailures
         date nextCheckAt "indexed"
@@ -135,6 +136,7 @@ erDiagram
 | users      | `{ email: 1 }` unique                                          | login lookup, no duplicate accounts    |
 | monitors   | `{ owner: 1, createdAt: -1 }`                                  | list a user's monitors                 |
 | monitors   | `{ isActive: 1, nextCheckAt: 1 }`                              | scheduler finds due monitors fast      |
+| monitors   | `{ owner: 1, slot: 1 }` unique, only where `slot` exists       | enforces the per-user monitor limit    |
 | checks     | `{ monitor: 1, checkedAt: -1 }`                                | recent checks, stats for a time window |
 | checks     | `{ checkedAt: 1 }` TTL                                         | auto-delete history after 30 days      |
 | incidents  | `{ owner: 1, startedAt: -1 }`, `{ monitor: 1, startedAt: -1 }` | incident lists                         |
@@ -142,6 +144,16 @@ erDiagram
 Checks are stored in their own collection (not an array inside the monitor) because a
 1-minute monitor creates 1,440 checks a day; an embedded array would grow without limit
 and hit MongoDB's 16 MB document cap.
+
+**How the monitor limit is enforced.** "Count the user's monitors, then insert if below
+20" is not safe: requests arriving at the same moment all see 19 and all insert (a test
+with 25 simultaneous creates ended with 23 monitors). Instead, each monitor takes a
+numbered `slot` from 0 to 19, and the unique `(owner, slot)` index makes MongoDB refuse a
+second monitor in the same slot. When two requests pick the same free slot, one insert
+fails with a duplicate-key error and that request looks for another slot, or gets
+`403 MONITOR_LIMIT_REACHED` if none is left. Deleting a monitor frees its slot. Monitors
+created before slots existed have none; they still count against the limit, and the
+index ignores them.
 
 ## 4. Scheduler and checker
 
@@ -233,6 +245,7 @@ Every error response has the same shape:
 | missing/invalid/expired token | 401    | `UNAUTHORIZED`                                  |
 | wrong email or password       | 401    | `INVALID_CREDENTIALS`                           |
 | monitor limit reached         | 403    | `MONITOR_LIMIT_REACHED`                         |
+| creates kept colliding (rare) | 409    | `CONFLICT`                                      |
 | resource missing or not yours | 404    | `NOT_FOUND`                                     |
 | duplicate email               | 409    | `EMAIL_TAKEN`                                   |
 | "Check now" on paused monitor | 409    | `MONITOR_PAUSED`                                |
@@ -303,11 +316,6 @@ the site does too.
 - **Monitor update and check insert are two writes**: `recordCheckResult` updates the
   monitor, then inserts the `Check`. If the server crashed in between, the status change
   would have no matching row in the check history.
-- **Monitor limit under concurrent requests**: the 20-monitor limit is a count followed by
-  an insert. Several "add monitor" requests at the exact same moment can each pass the
-  count. Reproduced with simultaneous service calls; a normal UI cannot trigger it,
-  because the button is disabled while a request is running. A per-user counter updated
-  with a conditional `$inc` would make the limit atomic.
 - **One scheduler per process**: the `running` flag only prevents overlapping ticks within
   one Node process. With several instances the `nextCheckAt` claim still prevents
   duplicate checks, but each instance queries for due monitors.
