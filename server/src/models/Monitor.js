@@ -29,6 +29,10 @@ const monitorSchema = new mongoose.Schema(
     expectedStatus: { type: Number, min: 100, max: 599, default: null },
     isActive: { type: Boolean, default: true }, // false = paused
 
+    // This monitor's place in the owner's limit: 0 to MAX_MONITORS_PER_USER - 1.
+    // See the unique index below. Monitors created before this field existed have none.
+    slot: { type: Number, min: 0 },
+
     // Current state (set by the checker)
     status: {
       type: String,
@@ -49,7 +53,14 @@ const monitorSchema = new mongoose.Schema(
 monitorSchema.index({ owner: 1, createdAt: -1 });
 // Scheduler query: active monitors whose next check is due.
 monitorSchema.index({ isActive: 1, nextCheckAt: 1 });
+// Enforces the per-user monitor limit: MongoDB refuses a second monitor in the
+// same slot, so simultaneous creates cannot go over it. Monitors without a slot
+// (older data) are left out of the index.
+monitorSchema.index(
+  { owner: 1, slot: 1 },
+  { unique: true, partialFilterExpression: { slot: { $exists: true } } },
+);
 
-applyToJSON(monitorSchema);
+applyToJSON(monitorSchema, ['slot']);
 
 export const Monitor = mongoose.model('Monitor', monitorSchema);

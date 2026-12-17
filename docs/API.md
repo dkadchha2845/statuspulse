@@ -70,7 +70,8 @@ List the user's monitors, newest first, each with 24h stats.
 
 Body: `{ "name", "url", "method"?, "intervalMinutes"?, "timeoutMs"?, "expectedStatus"? }`
 `201` → `{ "data": monitor }` (status `pending`, checked on the next scheduler tick)
-Errors: `400`, `403 MONITOR_LIMIT_REACHED`
+Errors: `400`, `403 MONITOR_LIMIT_REACHED`, `409 CONFLICT` (only if many simultaneous
+creates and deletes keep colliding; try again)
 
 ### `GET /api/monitors/:id`
 

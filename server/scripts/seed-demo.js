@@ -46,7 +46,7 @@ async function seed() {
 
   let checkCount = 0;
   let incidentCount = 0;
-  for (const config of DEMO_MONITORS) {
+  for (const [slot, config] of DEMO_MONITORS.entries()) {
     const { checks, incidents, state } = generateHistory(config, now, random);
     const createdAt = new Date(now - config.historyDays * DAY);
 
@@ -58,6 +58,7 @@ async function seed() {
       intervalMinutes: config.intervalMinutes,
       expectedStatus: config.expectedStatus ?? null,
       isActive: !config.pausedAgo,
+      slot, // its place in the per-user monitor limit
       ...state,
       nextCheckAt: new Date(now), // the scheduler checks it for real on its next tick
       createdAt,

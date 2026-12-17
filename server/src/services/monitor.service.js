@@ -8,6 +8,8 @@ import { getBlockedReason } from './urlGuard.js';
 import { resolveOpenIncident } from './incident.service.js';
 import { DAY_MS, getUptimeSummaries } from './stats.service.js';
 
+const DUPLICATE_KEY_ERROR = 11000;
+
 // Changing any of these means old results no longer describe the monitor.
 const FIELDS_THAT_RESET_STATE = ['url', 'method', 'timeoutMs', 'expectedStatus'];
 
@@ -18,6 +20,50 @@ const FRESH_STATE = {
   lastStatusCode: null,
   lastError: null,
 };
+
+function monitorLimitError() {
+  return ApiError.forbidden(
+    `You can have at most ${env.MAX_MONITORS_PER_USER} monitors. Delete one to add another.`,
+    'MONITOR_LIMIT_REACHED',
+  );
+}
+
+/**
+ * The lowest free slot in the owner's monitor limit, or null if the limit is reached.
+ * Monitors created before slots existed have none but still count, so they use up
+ * places at the top of the range.
+ */
+async function findFreeSlot(ownerId) {
+  const [usedSlots, withoutSlot] = await Promise.all([
+    Monitor.distinct('slot', { owner: ownerId }),
+    Monitor.countDocuments({ owner: ownerId, slot: { $exists: false } }),
+  ]);
+  const used = new Set(usedSlots);
+  for (let slot = 0; slot < env.MAX_MONITORS_PER_USER - withoutSlot; slot += 1) {
+    if (!used.has(slot)) return slot;
+  }
+  return null;
+}
+
+/**
+ * Saves a new monitor in a free slot. Two requests at the same moment can pick the
+ * same slot: the unique (owner, slot) index then rejects one insert, and that
+ * request looks for another free slot. Each rejection means another monitor just
+ * took a slot, so this ends within MAX_MONITORS_PER_USER retries, unless monitors
+ * are being deleted at the same time.
+ */
+async function insertInFreeSlot(ownerId, fields) {
+  for (let attempt = 0; attempt <= env.MAX_MONITORS_PER_USER; attempt += 1) {
+    const slot = await findFreeSlot(ownerId);
+    if (slot === null) throw monitorLimitError();
+    try {
+      return await Monitor.create({ ...fields, owner: ownerId, slot });
+    } catch (error) {
+      if (error.code !== DUPLICATE_KEY_ERROR) throw error;
+    }
+  }
+  throw ApiError.conflict('Too many monitors are being added at once. Please try again.');
+}
 
 async function assertUrlAllowed(url) {
   const reason = await getBlockedReason(url);
@@ -53,17 +99,12 @@ export async function listMonitors(ownerId) {
 }
 
 export async function createMonitor(ownerId, data) {
-  const count = await Monitor.countDocuments({ owner: ownerId });
-  if (count >= env.MAX_MONITORS_PER_USER) {
-    throw ApiError.forbidden(
-      `You can have at most ${env.MAX_MONITORS_PER_USER} monitors. Delete one to add another.`,
-      'MONITOR_LIMIT_REACHED',
-    );
-  }
+  // Quick check first, so a full account gets the limit error without a DNS lookup.
+  if ((await findFreeSlot(ownerId)) === null) throw monitorLimitError();
   await assertUrlAllowed(data.url);
 
   // nextCheckAt = now → the scheduler checks it on its next tick.
-  return Monitor.create({ ...data, owner: ownerId, nextCheckAt: new Date() });
+  return insertInFreeSlot(ownerId, { ...data, nextCheckAt: new Date() });
 }
 
 export async function updateMonitor(ownerId, monitorId, changes) {

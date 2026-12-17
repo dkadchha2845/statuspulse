@@ -4,6 +4,7 @@ import { app, loginAsNewUser } from './helpers.js';
 import { Monitor } from '../src/models/Monitor.js';
 import { Check } from '../src/models/Check.js';
 import { Incident } from '../src/models/Incident.js';
+import * as monitorService from '../src/services/monitor.service.js';
 
 const validMonitor = { name: 'Example', url: 'https://example.com' };
 
@@ -31,6 +32,7 @@ describe('POST /api/monitors', () => {
       owner: user.id,
     });
     expect(new Date(monitor.nextCheckAt).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(monitor).not.toHaveProperty('slot'); // internal, only used for the limit
   });
 
   it('ignores fields the client must not set (owner, status)', async () => {
@@ -82,6 +84,58 @@ describe('POST /api/monitors', () => {
   it('requires login', async () => {
     const res = await request(app).post('/api/monitors').send(validMonitor);
     expect(res.status).toBe(401);
+  });
+});
+
+// These call the service directly: requests sent through supertest finish one
+// after another too quickly to overlap, so they never reproduced the race.
+describe('monitor limit with simultaneous creates', () => {
+  function createMany(ownerId, count) {
+    return Promise.allSettled(
+      Array.from({ length: count }, (_, i) =>
+        monitorService.createMonitor(ownerId, { ...validMonitor, name: `M${i}` }),
+      ),
+    );
+  }
+
+  function summarize(results) {
+    return {
+      created: results.filter((r) => r.status === 'fulfilled').length,
+      limitErrors: results.filter((r) => r.reason?.code === 'MONITOR_LIMIT_REACHED').length,
+    };
+  }
+
+  it('never lets an account go over the limit', async () => {
+    const { user } = await loginAsNewUser();
+
+    const results = await createMany(user.id, 25);
+
+    expect(summarize(results)).toEqual({ created: 20, limitErrors: 5 });
+    expect(await Monitor.countDocuments({ owner: user.id })).toBe(20);
+  });
+
+  it('counts monitors created before the fix (they have no slot)', async () => {
+    const { user } = await loginAsNewUser();
+    await Monitor.insertMany(
+      Array.from({ length: 18 }, (_, i) => ({ ...validMonitor, name: `Old${i}`, owner: user.id })),
+    );
+
+    const results = await createMany(user.id, 5);
+
+    expect(summarize(results)).toEqual({ created: 2, limitErrors: 3 });
+    expect(await Monitor.countDocuments({ owner: user.id })).toBe(20);
+  });
+
+  it('lets a new monitor take the place of a deleted one', async () => {
+    const { user } = await loginAsNewUser();
+    const results = await createMany(user.id, 20);
+    const deleted = results[7].value;
+
+    await monitorService.deleteMonitor(user.id, deleted.id);
+    const [again] = await createMany(user.id, 1);
+
+    expect(again.status).toBe('fulfilled');
+    expect(await Monitor.countDocuments({ owner: user.id })).toBe(20);
   });
 });
 
