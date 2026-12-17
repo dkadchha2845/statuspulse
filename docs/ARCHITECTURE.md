@@ -23,23 +23,28 @@ flowchart LR
     CHK -- "save check, update status,<br/>open/close incident" --> DB
 ```
 
-One Node process runs both the **API** and the **scheduler**. The browser only talks to
-the API; the scheduler works in the background and writes results to MongoDB, which the
-API then reads.
+One Node process runs the **API** and the **scheduler**, and in production it also serves
+the built **React app**. The browser only talks to the API; the scheduler works in the
+background and writes results to MongoDB, which the API then reads.
 
 ## 2. Folder structure
 
 ```
 .
-├── client/                 React frontend (Vite)
+├── client/                 React frontend (Vite + Tailwind)
 │   └── src/
-│       ├── api/            axios instance + one file per resource
-│       ├── components/     layout/ and ui/ building blocks, feature components
-│       ├── context/        AuthContext (current user, login, logout)
-│       ├── hooks/          useApiQuery (fetch + loading/error + auto-refresh)
-│       ├── pages/          one component per route
-│       ├── routes/         ProtectedRoute
-│       └── utils/          formatting helpers
+│       ├── api/            axios instance (error mapping, 401 handling) + one file per resource
+│       ├── components/
+│       │   ├── layout/     app shell, auth layout, logo
+│       │   ├── ui/         Button, form fields, Card, StatCard, dialogs, loading/error/empty states
+│       │   ├── monitors/   monitor table & form, response-time chart, uptime bars, check history
+│       │   └── incidents/  incident list
+│       ├── context/        AuthContext + AuthProvider (current user, login, register, logout)
+│       ├── hooks/          useAuth, useApiQuery (fetch + loading/error + cancel + auto-refresh)
+│       ├── pages/          one component per route (details page is lazy-loaded)
+│       ├── routes/         ProtectedRoute / GuestRoute + "return to the page you wanted" logic
+│       ├── utils/          formatting, monitor form rules, chart timeline helpers
+│       └── test/           shared test helpers
 ├── server/                 Express backend
 │   ├── src/
 │   │   ├── app.js          builds the Express app (no listen → easy to test)
@@ -47,14 +52,17 @@ API then reads.
 │   │   ├── config/         env (validated with zod), db connection
 │   │   ├── routes/         URL → middleware → controller
 │   │   ├── controllers/    read request, call service, send response
-│   │   ├── services/       business logic (auth, monitors, checker, stats, incidents)
+│   │   ├── services/       business logic (auth, monitors, checker, stats, incidents, dashboard)
 │   │   ├── models/         Mongoose schemas + indexes
 │   │   ├── validators/     zod schemas for request bodies/queries
-│   │   ├── middleware/     auth, validate, error handler, 404
+│   │   ├── middleware/     auth, validate, error handler, 404, serve the built client
 │   │   ├── jobs/           scheduler
-│   │   └── utils/          ApiError
+│   │   ├── constants/      monitor rules shared by model, validation and checker
+│   │   └── utils/          ApiError, auth cookie, concurrency limiter
+│   ├── scripts/            demo-data seed (npm run seed)
 │   └── tests/              Vitest + Supertest + in-memory MongoDB
-└── docs/                   plan, architecture, API, testing, Code0 log
+├── render.yaml             one-click Render deployment (Blueprint)
+└── docs/                   plan, architecture, API, testing, Code0 log, screenshots
 ```
 
 ### Request flow (backend layers)
@@ -200,9 +208,9 @@ tools use.
   it, which protects it from XSS theft.
 - `auth` middleware verifies the cookie on protected routes and sets `req.user`.
 - The browser always calls the API on the **same origin** (`/api/...`):
-  Vite's dev proxy forwards to `localhost:5050` locally, and a Vercel rewrite forwards
-  to the Render backend in production. That keeps the cookie first-party (browsers like
-  Safari block third-party cookies) and means CORS is not needed for the app itself.
+  Vite's dev proxy forwards to `localhost:5050` locally, and in production Express serves
+  the built React app itself. That keeps the cookie first-party (browsers like Safari
+  block third-party cookies) and means CORS is not needed at all.
 
 ## 6. Error handling
 
@@ -248,14 +256,29 @@ Successful responses are wrapped as `{ "data": ... }` (plus `meta` when useful).
 ## 8. Deployment
 
 ```
-Browser ──► Vercel (static React build)
-              │  rewrite /api/*
-              ▼
-           Render (Node web service: API + scheduler)
+Browser ──► Render web service (one Node process)
+              ├── /api/*   REST API
+              ├── /*       built React app (index.html for every page URL)
+              └── scheduler (background checks)
               │
               ▼
            MongoDB Atlas (M0 free cluster)
 ```
+
+`render.yaml` describes the service, so Render can create it as a **Blueprint**. The build
+runs `npm run build` for the client. With `SERVE_CLIENT=true`, Express serves
+`client/dist`:
+
+- Hashed files in `/assets` are cached for a year.
+- `index.html` is never cached, so a new deploy shows up immediately.
+- Any other page URL (e.g. `/monitors/123`) gets `index.html`, so React Router can handle
+  deep links and page refreshes.
+
+Unknown `/api` routes still get the JSON 404.
+
+One service instead of a separate static host keeps the login cookie first-party and
+leaves only one thing to deploy. The cost: the free instance sleeps, and while it sleeps
+the site does too.
 
 ## 9. Known limitations
 
@@ -274,5 +297,21 @@ Browser ──► Vercel (static React build)
 - **No transactions on delete**: deleting a monitor removes its checks and incidents in
   separate queries. If the server crashed in between, orphaned history would remain
   (hidden from users, and checks still expire through the TTL index).
+- **Incidents are not cleaned up by TTL**: checks expire after 30 days, incidents do not.
+  Orphaned incidents from an interrupted delete (see above) therefore stay in the
+  database, hidden from users. A periodic cleanup job, or a transaction, would fix it.
+- **Monitor update and check insert are two writes**: `recordCheckResult` updates the
+  monitor, then inserts the `Check`. If the server crashed in between, the status change
+  would have no matching row in the check history.
+- **Monitor limit under concurrent requests**: the 20-monitor limit is a count followed by
+  an insert. Several "add monitor" requests at the exact same moment can each pass the
+  count. Reproduced with simultaneous service calls; a normal UI cannot trigger it,
+  because the button is disabled while a request is running. A per-user counter updated
+  with a conditional `$inc` would make the limit atomic.
+- **One scheduler per process**: the `running` flag only prevents overlapping ticks within
+  one Node process. With several instances the `nextCheckAt` claim still prevents
+  duplicate checks, but each instance queries for due monitors.
 - **Polling, not push**: the dashboard refreshes on a timer instead of WebSockets.
 - **No alert notifications** (email/Slack) yet — planned stretch goal.
+- **Small screens**: the app works on phones, but wide tables (monitors, check history)
+  scroll sideways instead of turning into cards.

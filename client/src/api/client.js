@@ -25,9 +25,9 @@ export function setUnauthorizedHandler(handler) {
 }
 
 /**
- * Shared axios instance. Requests go to /api on the same origin (Vite proxy in
- * development, Vercel rewrite in production), and the browser sends the login
- * cookie automatically.
+ * Shared axios instance. Requests go to /api on the same origin (the Vite proxy in
+ * development; in production Express serves the app itself), so the browser sends
+ * the login cookie automatically.
  */
 const api = axios.create({
   baseURL: '/api',

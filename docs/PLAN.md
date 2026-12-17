@@ -102,4 +102,4 @@ Incidents page ──► see open / resolved outages and how long they lasted
 | 3   | Backend       | Auth, monitors, checker, scheduler, incidents, stats, API tests |
 | 4   | Frontend      | Auth pages, dashboard, monitor form & details, incidents page   |
 | 5   | Test & debug  | Full test run, manual checklist (`TESTING.md`), bug fixes       |
-| 6   | Docs & deploy | README, screenshots, demo video, Vercel + Render + Atlas        |
+| 6   | Docs & deploy | README, screenshots, demo data seed, Render + Atlas deployment  |
