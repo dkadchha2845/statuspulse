@@ -1,0 +1,30 @@
+# Render Blueprint: one free web service that runs the API, the uptime scheduler and
+# serves the built React app. Render → New → Blueprint → pick this repo, then paste
+# your MongoDB Atlas connection string when asked for MONGODB_URI.
+services:
+  - type: web
+    name: statuspulse
+    runtime: node
+    plan: free
+    # The client build needs Vite (a dev dependency), so dev dependencies are kept there.
+    buildCommand: >-
+      npm ci --prefix server --omit=dev &&
+      npm ci --prefix client --include=dev &&
+      npm run build --prefix client
+    startCommand: npm start --prefix server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false # secret: Render asks for it when the Blueprint is created
+      - key: JWT_SECRET
+        generateValue: true # Render generates a random 256-bit secret
+      - key: SERVE_CLIENT
+        value: 'true'
+      - key: TRUST_PROXY
+        value: '1' # Render puts one proxy in front of the app
+      - key: ALLOW_PRIVATE_TARGETS
+        value: 'false' # SSRF protection: never check private/internal addresses
