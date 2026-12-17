@@ -1,4 +1,5 @@
 import * as monitorService from '../services/monitor.service.js';
+import * as checkService from '../services/check.service.js';
 
 export async function list(req, res) {
   const monitors = await monitorService.listMonitors(req.user._id);
@@ -37,4 +38,9 @@ export async function pause(req, res) {
 export async function resume(req, res) {
   const monitor = await monitorService.resumeMonitor(req.user._id, req.params.id);
   res.json({ data: monitor });
+}
+
+export async function checkNow(req, res) {
+  const { check, monitor } = await checkService.runCheckNow(req.user._id, req.params.id);
+  res.json({ data: { check, monitor } });
 }

@@ -17,5 +17,6 @@ router.patch('/:id', validate({ body: updateMonitorSchema }), monitors.update);
 router.delete('/:id', monitors.remove);
 router.post('/:id/pause', monitors.pause);
 router.post('/:id/resume', monitors.resume);
+router.post('/:id/check', monitors.checkNow);
 
 export default router;
