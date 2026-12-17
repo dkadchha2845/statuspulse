@@ -14,6 +14,16 @@ export class ApiRequestError extends Error {
   }
 }
 
+let unauthorizedHandler = null;
+
+/**
+ * Lets the AuthProvider react when any request returns 401 (e.g. the login
+ * cookie expired): it logs the user out so they are sent to the login page.
+ */
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
 /**
  * Shared axios instance. Requests go to /api on the same origin (Vite proxy in
  * development, Vercel rewrite in production), and the browser sends the login
@@ -33,6 +43,10 @@ api.interceptors.response.use(
 
     const status = error.response?.status ?? 0;
     const body = error.response?.data?.error;
+
+    // `skipAuthRedirect` is set on auth calls where a 401 is an expected answer
+    // ("not logged in", "wrong password"), not an expired session.
+    if (status === 401 && !error.config?.skipAuthRedirect) unauthorizedHandler?.();
 
     return Promise.reject(
       new ApiRequestError({
