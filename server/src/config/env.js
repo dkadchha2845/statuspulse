@@ -13,7 +13,7 @@ const envSchema = z
     JWT_SECRET: z
       .string({ error: 'JWT_SECRET is required' })
       .min(16, 'JWT_SECRET must be at least 16 characters'),
-    JWT_EXPIRES_IN: z.string().default('7d'),
+    JWT_EXPIRES_DAYS: z.coerce.number().int().min(1).max(30).default(7),
     BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(15).default(12),
     // Number of reverse proxies in front of the app (Render/Vercel = 1). Needed so
     // rate limiting sees the real client IP instead of the proxy's.
