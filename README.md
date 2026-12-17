@@ -9,6 +9,21 @@ MERN stack (MongoDB, Express, React, Node.js).
 
 ![StatusPulse dashboard](docs/screenshots/dashboard.png)
 
+**Contents:**
+
+1. [Project name and description](#statuspulse)
+2. [Features](#features)
+3. [Technologies used](#technologies-used)
+4. [Application architecture](#application-architecture)
+5. [Setup and installation](#setup-and-installation)
+6. [Running the application](#running-the-application)
+7. [Screenshots](#screenshots)
+8. [AI development experience: how I used Code0](#ai-development-experience-how-i-used-code0)
+9. [Code0 tasks](#code0-tasks)
+
+Also: [Deployment](#deployment-render--mongodb-atlas) ·
+[Known limitations](#known-limitations) · [Documentation](#documentation)
+
 ## Why
 
 People who deploy a portfolio, a side project or a small API on free hosting rarely know
@@ -58,7 +73,7 @@ More: [30-day view](docs/screenshots/monitor-30-days.png) ·
 [login page](docs/screenshots/login.png). The screenshots show the seeded demo account
 running as a production build.
 
-## Tech stack
+## Technologies used
 
 | Layer    | Technology                                                                          |
 | -------- | ----------------------------------------------------------------------------------- |
@@ -66,10 +81,10 @@ running as a production build.
 | Backend  | Node.js 24, Express 5, Mongoose 9, zod 4, JSON Web Tokens (httpOnly cookie), bcrypt |
 | Security | helmet, express-rate-limit, SSRF guard (DNS resolution + private-range block list)  |
 | Database | MongoDB Atlas (TTL index expires check history after 30 days)                       |
-| Testing  | Vitest, Supertest, mongodb-memory-server, Testing Library — **174 tests**           |
+| Testing  | Vitest, Supertest, mongodb-memory-server, Testing Library — **177 tests**           |
 | Tooling  | ESLint, Prettier, GitHub Actions CI, Render Blueprint                               |
 
-## Architecture
+## Application architecture
 
 ```mermaid
 flowchart LR
@@ -95,6 +110,9 @@ React app, so everything is on one origin. Key decisions:
 - **Race-safe state machine.**
   - Status changes are conditional updates, so an incident is never opened or closed twice.
   - A check that finishes after its monitor was paused, edited or deleted is discarded.
+- **A monitor limit that holds under load.** Each monitor takes a numbered slot below the
+  limit, and a unique `(owner, slot)` index makes MongoDB refuse a second monitor in the
+  same slot. Even simultaneous requests cannot go over 20 per account.
 - **Checks in their own collection.** A 1-minute monitor creates 1,440 checks a day,
   which would quickly outgrow MongoDB's 16 MB document limit if stored inside the monitor.
   A TTL index deletes checks after 30 days.
@@ -106,7 +124,7 @@ Full details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (data model, indexes,
 diagram, security, deployment, known limitations) and the
 [API reference](docs/API.md).
 
-## Getting started
+## Setup and installation
 
 ### Prerequisites
 
@@ -137,7 +155,9 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 Every setting is explained in [`server/.env.example`](server/.env.example). Invalid or
 missing values stop the server at startup with a clear message.
 
-### Run (development)
+## Running the application
+
+### Development
 
 ```bash
 npm run dev
@@ -164,7 +184,7 @@ one of them ongoing.
 ### Tests and code quality
 
 ```bash
-npm test              # 100 server tests + 74 client tests
+npm test              # 103 server tests + 74 client tests
 npm run lint          # ESLint (server + client)
 npm run format:check  # Prettier
 ```
@@ -211,30 +231,43 @@ server/   Express API: src/{routes,controllers,services,models,validators,middle
 docs/     PLAN · ARCHITECTURE · API · TESTING · CODE0_LOG · screenshots/
 ```
 
-## AI-assisted development
+## AI development experience: how I used Code0
 
-AI tools were used throughout this project. Every change was verified before it was
-merged.
+[Code0](https://marketplace.visualstudio.com/items?itemName=frigga.code0) ran inside VS Code,
+next to the code. I used it in two ways:
 
-**Tools**
+- **Chat with the Code-Zero lead agent, to understand code.** I asked it to explain parts
+  of the system (request flow, scheduler, state machine) as interview preparation. Then I
+  checked its claims one by one against the code.
+- **Plans & Tasks, to build a feature.** My prompt pointed to the spec in
+  [docs/API.md](docs/API.md), named the existing patterns to follow, and said what must not
+  change. Code0 wrote a plan and I reviewed and approved it. **Run all** then executed the
+  tasks on a feature branch, one commit per task, and I verified the result before merging.
 
-- **Code0** (Frigga Labs, VS Code extension) was used for codebase questions and for a
-  planned feature task. See below.
-- **Claude Code** (Anthropic's AI coding agent, in the terminal) was used for most of the
-  planning, implementation, tests and documentation.
-- I chose the project, the stack and the priorities, answered the design questions the
-  agent raised, and directed the work.
+**Rules I followed with Code0's output**
 
-**How the work was done**
+- Give it a spec, the files and patterns to follow, and the limits ("don't change other
+  files", "no new packages").
+- Never take "done" on its word. Run the same checks CI runs (`npm test`, `npm run lint`,
+  `npm run format:check`, build), read the diff, and try the feature in the browser.
+- Check explanations claim by claim against the code before relying on them.
+
+**Getting Code0 running:** the first attempts only answered "Not logged in · Please run
+/login", and `/login` was not available inside the extension. Code0 runs on the Claude
+Code CLI, so running `claude auth login` once in a terminal fixed it.
+
+**Other AI tools:** I also used **Claude Code** (Anthropic's AI coding agent, in the
+terminal) for most of the planning, implementation, tests and documentation. I chose the
+project, the stack and the priorities, answered the design questions it raised, and
+directed the work. The same rules applied to its output:
 
 - **Spec first.** [PLAN.md](docs/PLAN.md), [ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-  [API.md](docs/API.md) were written before the code. Every AI result was checked against
-  them, not just accepted because it "looked right".
-- **Small steps on feature branches.** Before merging, the same checks CI runs (lint,
-  tests, build) were run locally.
+  [API.md](docs/API.md) were written before the code, and every result was checked
+  against them.
+- **Small steps on feature branches**, with lint, tests and build run locally before
+  merging.
 - **Real usage, not only tests.** Every flow was clicked through in a browser against
-  MongoDB Atlas, then again as a production build. Screenshots were reviewed at desktop
-  and phone width.
+  MongoDB Atlas, then again as a production build, at desktop and phone width.
 
 **What verification caught** (real examples from this repo):
 
@@ -259,16 +292,22 @@ merged.
 - AI explanations are great for getting oriented quickly, but specific claims (like
   "this query never reads documents") need checking against the code.
 
-## Code0 activities
+## Code0 tasks
 
-Code0 is Frigga Labs' AI coding extension for VS Code. Each activity is documented in
-[docs/CODE0_LOG.md](docs/CODE0_LOG.md): the exact prompt, what Code0 produced, what was
+The specific tasks where I used Code0 during development. Each one is documented in
+[docs/CODE0_LOG.md](docs/CODE0_LOG.md): the exact prompt, what Code0 produced, what I
 verified and the outcome.
 
-| #   | Task                                                                                   | Code0 feature                            | Outcome                                                                                              |
-| --- | -------------------------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 1   | Explain the backend (request flow, scheduler, state machine, risks) for interview prep | Chat                                     | Accurate walkthrough. 1 wrong claim and 1 harmful suggestion rejected. 2 new limitations documented. |
-| 2   | Build `GET /api/dashboard/summary` with tests                                          | Plans & Tasks (plan → approve → Run all) | Endpoint and 4 tests merged. Fixed a lint error Code0 left behind.                                   |
+| #   | Task                                                                                   | Code0 feature                        | Outcome                                                                                              |
+| --- | -------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| 1   | Explain the backend (request flow, scheduler, state machine, risks) for interview prep | Chat                                 | Accurate walkthrough. 1 wrong claim and 1 harmful suggestion rejected. 2 new limitations documented. |
+| 2   | Build `GET /api/dashboard/summary`: service, controller, route                         | Plans & Tasks (plan task 1, Run all) | Merged as specified. Averages successful checks only, consistent with the monitor stats.             |
+| 3   | Write the endpoint's tests: empty account, mixed statuses, two-user isolation, 401     | Plans & Tasks (plan task 2, Run all) | 4 tests merged after fixing a lint error Code0 left behind.                                          |
+
+Tasks 2 and 3 were the two tasks of one Code0 plan, committed separately by Code0
+([`35d8174`](https://github.com/dkadchha2845/statuspulse/commit/35d8174),
+[`6abc99a`](https://github.com/dkadchha2845/statuspulse/commit/6abc99a)). Both are described
+in [Code0 log #2](docs/CODE0_LOG.md#2-dashboard-summary-endpoint-built-with-a-code0-plan).
 
 ## Known limitations
 
@@ -277,7 +316,8 @@ verified and the outcome.
 - Uptime is based on checks, so an outage shorter than the check interval can be missed.
 - All checks come from one location.
 - No email or Slack alerts yet; the dashboard polls instead of using push updates.
-- A few rare race conditions and crash windows are documented rather than fixed.
+- A few rare crash windows (a server crash between two related writes) are documented
+  rather than fixed.
 
 The full list, with causes and possible fixes, is in
 [ARCHITECTURE.md § Known limitations](docs/ARCHITECTURE.md#9-known-limitations).
