@@ -22,3 +22,6 @@ npm-debug.log*
 
 # Vercel / Render local state
 .vercel
+
+# Local Claude Code / tool config
+.claude/

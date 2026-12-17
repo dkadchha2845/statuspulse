@@ -190,7 +190,7 @@ Pausing a monitor stops checks and closes any open incident. Resuming sets it ba
   it, which protects it from XSS theft.
 - `auth` middleware verifies the cookie on protected routes and sets `req.user`.
 - The browser always calls the API on the **same origin** (`/api/...`):
-  Vite's dev proxy forwards to `localhost:5000` locally, and a Vercel rewrite forwards
+  Vite's dev proxy forwards to `localhost:5050` locally, and a Vercel rewrite forwards
   to the Render backend in production. That keeps the cookie first-party (browsers like
   Safari block third-party cookies) and means CORS is not needed for the app itself.
 

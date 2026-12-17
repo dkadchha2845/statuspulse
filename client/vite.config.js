@@ -9,7 +9,7 @@ export default defineConfig({
     // The browser calls /api on the same origin; Vite forwards it to the Express
     // server. This keeps the login cookie first-party and avoids CORS in development.
     proxy: {
-      '/api': 'http://localhost:5000',
+      '/api': 'http://localhost:5050',
     },
   },
   test: {

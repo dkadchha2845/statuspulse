@@ -20,7 +20,7 @@ Requirements: Node.js 22.9+ and a MongoDB connection string (e.g. a free MongoDB
 ```bash
 npm run install:all              # installs root, server and client dependencies
 cp server/.env.example server/.env   # then fill in MONGODB_URI and JWT_SECRET
-npm run dev                      # API on :5000, React app on http://localhost:5173
+npm run dev                      # API on :5050, React app on http://localhost:5173
 ```
 
 ```bash
