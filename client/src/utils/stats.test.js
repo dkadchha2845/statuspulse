@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTimeline } from './stats.js';
+import { buildTimeTicks, buildTimeline } from './stats.js';
 
 const now = new Date('2026-12-17T12:07:00Z').getTime();
 
@@ -34,5 +34,42 @@ describe('buildTimeline', () => {
     const { windowStart, windowEnd } = buildTimeline([], { range: '24h', bucketMinutes: 15 }, now);
     expect(windowEnd - windowStart).toBe(86_400_000);
     expect(windowEnd).toBe(now);
+  });
+});
+
+describe('buildTimeTicks', () => {
+  const end = new Date(2026, 11, 17, 13, 37).getTime(); // local time
+  const window = (days) => [end - days * 86_400_000, end];
+  const inWindow = ([start, stop], ticks) => ticks.every((t) => t >= start && t <= stop);
+
+  it('labels the 24h chart every 4 hours on the hour', () => {
+    const ticks = buildTimeTicks('24h', window(1));
+    const dates = ticks.map((t) => new Date(t));
+
+    expect(ticks).toHaveLength(6);
+    expect(inWindow(window(1), ticks)).toBe(true);
+    expect(dates.every((d) => d.getHours() % 4 === 0 && d.getMinutes() === 0)).toBe(true);
+    expect(dates[0].getHours()).toBe(16); // first multiple of 4 hours after 13:37 the day before
+  });
+
+  it('labels the 7-day chart at every midnight', () => {
+    const ticks = buildTimeTicks('7d', window(7));
+    const dates = ticks.map((t) => new Date(t));
+
+    expect(ticks).toHaveLength(7);
+    expect(inWindow(window(7), ticks)).toBe(true);
+    expect(dates.every((d) => d.getHours() === 0 && d.getMinutes() === 0)).toBe(true);
+    expect(dates.map((d) => d.getDate())).toEqual([11, 12, 13, 14, 15, 16, 17]);
+  });
+
+  it('labels the 30-day chart at every 5th midnight', () => {
+    const ticks = buildTimeTicks('30d', window(30));
+    const dates = ticks.map((t) => new Date(t));
+
+    expect(ticks).toHaveLength(6);
+    expect(inWindow(window(30), ticks)).toBe(true);
+    expect(dates.every((d) => d.getHours() === 0)).toBe(true);
+    expect(dates[0].getDate()).toBe(18); // 18 Nov, the first midnight in the window
+    expect(dates[1].getDate()).toBe(23);
   });
 });

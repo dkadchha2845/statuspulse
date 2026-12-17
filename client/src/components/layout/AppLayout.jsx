@@ -5,7 +5,7 @@ import { Button } from '../ui/Button.jsx';
 import { useAuth } from '../../hooks/useAuth.js';
 
 const navLinkClass = ({ isActive }) =>
-  `rounded-md px-3 py-2 text-sm font-medium ${
+  `rounded-md px-2 py-2 text-sm font-medium sm:px-3 ${
     isActive ? 'bg-teal-50 text-teal-800' : 'text-slate-600 hover:text-slate-900'
   }`;
 
@@ -23,9 +23,9 @@ export default function AppLayout() {
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
-          <div className="flex items-center gap-6">
-            <Logo />
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4">
+          <div className="flex items-center gap-2 sm:gap-6">
+            <Logo compact />
             <nav className="flex items-center gap-1" aria-label="Main">
               <NavLink to="/" end className={navLinkClass}>
                 Dashboard
@@ -35,7 +35,7 @@ export default function AppLayout() {
               </NavLink>
             </nav>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <span className="hidden text-sm text-slate-600 sm:inline">{user?.name}</span>
             <Button variant="ghost" size="sm" onClick={handleLogout}>
               Log out
